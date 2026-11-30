@@ -1,0 +1,347 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Portal user profile and RBAC role assignment.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin", "staff", "viewer"] },
+        "disabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["uid", "email", "displayName", "role", "disabled", "createdAt", "updatedAt"]
+    },
+    "Person": {
+      "title": "Person",
+      "description": "External vehicle owner or driver profile with Bangladeshi NID and license details.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["owner", "driver", "both"] },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "nid": { "type": "string", "pattern": "^(\\d{10}|\\d{13}|\\d{17})$", "maxLength": 17 },
+        "mobile": { "type": "string", "pattern": "^01\\d{9}$", "maxLength": 11 },
+        "altMobile": { "type": "string", "maxLength": 11 },
+        "address": { "type": "string", "minLength": 2, "maxLength": 300 },
+        "photoUrl": { "type": "string", "maxLength": 500000 },
+        "licenseNo": { "type": "string", "maxLength": 64 },
+        "licenseType": { "type": "string", "maxLength": 40 },
+        "licenseExpiry": { "type": "string", "maxLength": 32 },
+        "emergencyContactName": { "type": "string", "maxLength": 120 },
+        "emergencyContactMobile": { "type": "string", "maxLength": 11 },
+        "archived": { "type": "boolean" },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "role", "fullName", "nid", "mobile", "address", "archived", "createdAt", "updatedAt"]
+    },
+    "Vehicle": {
+      "title": "Vehicle",
+      "description": "External transport vehicle carrying students with gate pass, documents, and validity status.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "gatePassNo": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "type": { "type": "string", "enum": ["microbus", "cng", "auto", "van", "bus", "other"] },
+        "plateNumber": { "type": "string", "minLength": 3, "maxLength": 60 },
+        "registrationNo": { "type": "string", "minLength": 3, "maxLength": 60 },
+        "registrationExpiry": { "type": "string", "maxLength": 32 },
+        "fitnessCertNo": { "type": "string", "maxLength": 60 },
+        "fitnessExpiry": { "type": "string", "maxLength": 32 },
+        "insuranceNo": { "type": "string", "maxLength": 60 },
+        "insuranceExpiry": { "type": "string", "maxLength": 32 },
+        "capacity": { "type": "number" },
+        "routeArea": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "status": { "type": "string", "enum": ["pending", "active", "suspended", "rejected"] },
+        "rejectionReason": { "type": "string", "maxLength": 300 },
+        "validFrom": { "type": "string", "maxLength": 32 },
+        "validUntil": { "type": "string", "maxLength": 32 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "driverId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "photoUrls": { "type": "array" },
+        "docUrls": { "type": "object" },
+        "checklist": { "type": "object" },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "archived": { "type": "boolean" },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "approvedBy": { "type": "string", "maxLength": 128 },
+        "approvedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "gatePassNo", "type", "plateNumber", "registrationNo", "capacity", "routeArea", "status", "ownerId", "driverId", "archived", "createdAt", "updatedAt"]
+    },
+    "PublicVehicleCard": {
+      "title": "PublicVehicleCard",
+      "description": "PII-free public QR verification record for gate guards and guardians.",
+      "type": "object",
+      "properties": {
+        "vehicleId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "gatePassNo": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "plateNumber": { "type": "string", "minLength": 3, "maxLength": 60 },
+        "type": { "type": "string", "enum": ["microbus", "cng", "auto", "van", "bus", "other"] },
+        "driverName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "driverPhotoUrl": { "type": "string", "maxLength": 500000 },
+        "vehicleStatus": { "type": "string", "enum": ["pending", "active", "suspended", "rejected"] },
+        "validityStatus": { "type": "string", "enum": ["valid", "expiring", "expired"] },
+        "validUntil": { "type": "string", "maxLength": 32 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["vehicleId", "gatePassNo", "plateNumber", "type", "driverName", "vehicleStatus", "validityStatus", "updatedAt"]
+    },
+    "Student": {
+      "title": "Student",
+      "description": "Student record with external vehicle assignment and assignment history.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "studentId": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "class": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "guardianName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "guardianMobile": { "type": "string", "pattern": "^01\\d{9}$", "maxLength": 11 },
+        "address": { "type": "string", "maxLength": 300 },
+        "vehicleId": { "type": "string", "maxLength": 128 },
+        "pickupPoint": { "type": "string", "maxLength": 160 },
+        "assignmentHistory": { "type": "array" },
+        "archived": { "type": "boolean" },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "name", "studentId", "class", "guardianName", "guardianMobile", "archived", "createdAt", "updatedAt"]
+    },
+    "Feedback": {
+      "title": "Feedback",
+      "description": "Guardian, teacher, or staff feedback and complaint about a vehicle.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "vehicleId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "authorType": { "type": "string", "enum": ["guardian", "staff", "teacher"] },
+        "rating": { "type": "number" },
+        "category": { "type": "string", "enum": ["punctuality", "behavior", "safety", "overcrowding", "cleanliness", "other"] },
+        "text": { "type": "string", "minLength": 3, "maxLength": 1000 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "resolved": { "type": "boolean" },
+        "resolutionNote": { "type": "string", "maxLength": 500 },
+        "resolvedAt": { "type": "string", "maxLength": 64 },
+        "resolvedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "vehicleId", "authorName", "authorType", "category", "text", "createdAt", "createdBy", "resolved"]
+    },
+    "Incident": {
+      "title": "Incident",
+      "description": "Transport incident log with action taken and attachment links.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "vehicleId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "date": { "type": "string", "maxLength": 32 },
+        "type": { "type": "string", "enum": ["accident", "complaint", "violation", "breakdown"] },
+        "description": { "type": "string", "minLength": 3, "maxLength": 1200 },
+        "actionTaken": { "type": "string", "maxLength": 600 },
+        "attachments": { "type": "array" },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 }
+      },
+      "required": ["id", "vehicleId", "date", "type", "description", "createdAt", "createdBy"]
+    },
+    "NotificationItem": {
+      "title": "NotificationItem",
+      "description": "Document expiry or capacity warning notification.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "vehicleId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "gatePassNo": { "type": "string", "maxLength": 40 },
+        "plateNumber": { "type": "string", "maxLength": 60 },
+        "type": { "type": "string", "enum": ["expiry_30", "expiry_15", "expiry_7", "expiry_1", "expired", "auto_suspended", "overcapacity"] },
+        "message": { "type": "string", "minLength": 2, "maxLength": 300 },
+        "severity": { "type": "string", "enum": ["warning", "critical", "info"] },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "vehicleId", "type", "message", "severity", "read", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable audit trail for transport portal mutations.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorName": { "type": "string", "maxLength": 120 },
+        "action": { "type": "string", "maxLength": 60 },
+        "entityType": { "type": "string", "maxLength": 40 },
+        "entityId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "before": { "type": "object" },
+        "after": { "type": "object" },
+        "timestamp": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "actorUid", "action", "entityType", "entityId", "timestamp"]
+    },
+    "PortalSettings": {
+      "title": "PortalSettings",
+      "description": "Madrasa transport portal configuration and thresholds.",
+      "type": "object",
+      "properties": {
+        "warningThresholdDays": { "type": "number" },
+        "autoSuspendOnExpiry": { "type": "boolean" },
+        "defaultCapacities": { "type": "object" },
+        "madrasaName": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "madrasaNameEn": { "type": "string", "maxLength": 160 },
+        "madrasaAddress": { "type": "string", "maxLength": 300 },
+        "madrasaPhone": { "type": "string", "maxLength": 30 },
+        "academicYear": { "type": "string", "maxLength": 30 },
+        "smsNotificationsEnabled": { "type": "boolean" },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["warningThresholdDays", "autoSuspendOnExpiry", "madrasaName", "updatedAt"]
+    },
+    "GuardianVerification": {
+      "title": "GuardianVerification",
+      "description": "Hashed lookup record for public guardian verification without exposing PII.",
+      "type": "object",
+      "properties": {
+        "valid": { "type": "boolean" },
+        "vehicleId": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["valid", "updatedAt"]
+    },
+    "PublicFeedbackSubmission": {
+      "title": "PublicFeedbackSubmission",
+      "description": "Guardian feedback submitted via verified student ID and guardian mobile.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "verificationHash": { "type": "string", "minLength": 32, "maxLength": 128 },
+        "vehicleId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "rating": { "type": "number" },
+        "category": { "type": "string", "enum": ["punctuality", "behavior", "safety", "overcrowding", "cleanliness", "other"] },
+        "text": { "type": "string", "minLength": 5, "maxLength": 1000 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "verificationHash", "vehicleId", "authorName", "category", "text", "createdAt"]
+    },
+    "PublicApplication": {
+      "title": "PublicApplication",
+      "description": "External driver/owner online application submitted via public application portal.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "trackingCode": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "applicantRole": { "type": "string", "enum": ["both", "driver"] },
+        "driverName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "driverNid": { "type": "string", "pattern": "^(\\d{10}|\\d{13}|\\d{17})$", "maxLength": 17 },
+        "driverMobile": { "type": "string", "pattern": "^01\\d{9}$", "maxLength": 11 },
+        "driverAddress": { "type": "string", "minLength": 2, "maxLength": 300 },
+        "driverPhotoUrl": { "type": "string", "maxLength": 500000 },
+        "licenseNo": { "type": "string", "maxLength": 64 },
+        "licenseType": { "type": "string", "maxLength": 40 },
+        "licenseExpiry": { "type": "string", "maxLength": 32 },
+        "emergencyContactName": { "type": "string", "maxLength": 120 },
+        "emergencyContactMobile": { "type": "string", "maxLength": 11 },
+        "ownerName": { "type": "string", "maxLength": 120 },
+        "ownerNid": { "type": "string", "maxLength": 17 },
+        "ownerMobile": { "type": "string", "maxLength": 11 },
+        "ownerAddress": { "type": "string", "maxLength": 300 },
+        "vehicleType": { "type": "string", "enum": ["microbus", "cng", "auto", "van", "bus", "other"] },
+        "plateNumber": { "type": "string", "minLength": 3, "maxLength": 60 },
+        "registrationNo": { "type": "string", "minLength": 3, "maxLength": 60 },
+        "registrationExpiry": { "type": "string", "maxLength": 32 },
+        "fitnessCertNo": { "type": "string", "maxLength": 60 },
+        "fitnessExpiry": { "type": "string", "maxLength": 32 },
+        "capacity": { "type": "number" },
+        "routeArea": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "expectedStudentsNote": { "type": "string", "maxLength": 600 },
+        "docUrls": { "type": "object" },
+        "checklist": { "type": "object" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "assignedGatePassNo": { "type": "string", "maxLength": 40 },
+        "assignedVehicleId": { "type": "string", "maxLength": 128 },
+        "rejectionReason": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "trackingCode", "applicantRole", "driverName", "driverNid", "driverMobile", "driverAddress", "vehicleType", "plateNumber", "registrationNo", "capacity", "routeArea", "checklist", "status", "createdAt", "updatedAt"]
+    },
+    "PublicApplicationStatus": {
+      "title": "PublicApplicationStatus",
+      "description": "PII-free hashed status lookup for public gate pass applications.",
+      "type": "object",
+      "properties": {
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "trackingCode": { "type": "string", "maxLength": 40 },
+        "gatePassNo": { "type": "string", "maxLength": 40 },
+        "rejectionReason": { "type": "string", "maxLength": 300 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["status", "trackingCode", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "User accounts and role assignments"
+    },
+    "/people/{personId}": {
+      "schema": { "$ref": "#/entities/Person" },
+      "description": "Owners and drivers with NID and license records"
+    },
+    "/vehicles/{vehicleId}": {
+      "schema": { "$ref": "#/entities/Vehicle" },
+      "description": "External vehicles and gate pass records"
+    },
+    "/publicVehicleCards/{vehicleId}": {
+      "schema": { "$ref": "#/entities/PublicVehicleCard" },
+      "description": "PII-free public QR verification summaries"
+    },
+    "/students/{studentId}": {
+      "schema": { "$ref": "#/entities/Student" },
+      "description": "Students using external transport"
+    },
+    "/feedback/{feedbackId}": {
+      "schema": { "$ref": "#/entities/Feedback" },
+      "description": "Feedback and complaints on vehicles"
+    },
+    "/incidents/{incidentId}": {
+      "schema": { "$ref": "#/entities/Incident" },
+      "description": "Incident logs per vehicle"
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/NotificationItem" },
+      "description": "Document expiry and capacity warnings"
+    },
+    "/auditLog/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable audit log entries"
+    },
+    "/settings/{docId}": {
+      "schema": { "$ref": "#/entities/PortalSettings" },
+      "description": "Global portal settings"
+    },
+    "/guardianVerifications/{lookupKey}": {
+      "schema": { "$ref": "#/entities/GuardianVerification" },
+      "description": "PII-free hashed guardian verification keys"
+    },
+    "/publicFeedbackSubmissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/PublicFeedbackSubmission" },
+      "description": "Verified public guardian feedback submissions"
+    },
+    "/publicApplications/{appId}": {
+      "schema": { "$ref": "#/entities/PublicApplication" },
+      "description": "External transport online gate pass applications"
+    },
+    "/publicApplicationStatus/{lookupKey}": {
+      "schema": { "$ref": "#/entities/PublicApplicationStatus" },
+      "description": "PII-free hashed application status tracker"
+    }
+  }
+}

@@ -1,0 +1,33 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isStaffOrAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email == 'kowser.dev@gmail.com' && request.auth.token.email_verified == true) ||
+        firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role in ['admin', 'staff']
+      );
+    }
+
+    function isValidUpload() {
+      return request.resource.size <= 5 * 1024 * 1024 && (
+        request.resource.contentType.matches('image/(jpeg|png|webp)') ||
+        request.resource.contentType == 'application/pdf'
+      );
+    }
+
+    match /transport/{folder}/{entityId}/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if isStaffOrAdmin() && isValidUpload();
+    }
+
+    match /public-driver-photos/{fileName} {
+      allow read: if true;
+      allow write: if isStaffOrAdmin() && isValidUpload();
+    }
+  }
+}

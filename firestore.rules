@@ -1,0 +1,556 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email == 'kowser.dev@gmail.com';
+    }
+
+    function userDocExists() {
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerified() && userDocExists() && userDoc().disabled == false && userDoc().role == 'admin'
+      );
+    }
+
+    function isStaffOrAdmin() {
+      return isAdmin() || (
+        isVerified() && userDocExists() && userDoc().disabled == false && userDoc().role in ['admin', 'staff']
+      );
+    }
+
+    function isPortalUser() {
+      return isStaffOrAdmin() || (
+        isSignedIn() && userDocExists() && userDoc().disabled == false && userDoc().role in ['admin', 'staff', 'viewer']
+      );
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserAccount(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'disabled', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'disabled', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.role in ['admin', 'staff', 'viewer']
+        && data.disabled is bool
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidPerson(data) {
+      return data.keys().hasAll(['id', 'role', 'fullName', 'nid', 'mobile', 'address', 'archived', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'role', 'fullName', 'nid', 'mobile', 'altMobile', 'address',
+          'photoUrl', 'licenseNo', 'licenseType', 'licenseExpiry',
+          'emergencyContactName', 'emergencyContactMobile',
+          'archived', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.role in ['owner', 'driver', 'both']
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120
+        && data.nid is string && data.nid.matches('^(\\d{10}|\\d{13}|\\d{17})$')
+        && data.mobile is string && data.mobile.matches('^01\\d{9}$')
+        && data.address is string && data.address.size() >= 2 && data.address.size() <= 300
+        && isOptionalString(data, 'altMobile', 11)
+        && isOptionalString(data, 'photoUrl', 500000)
+        && isOptionalString(data, 'licenseNo', 64)
+        && isOptionalString(data, 'licenseType', 40)
+        && isOptionalString(data, 'licenseExpiry', 32)
+        && isOptionalString(data, 'emergencyContactName', 120)
+        && isOptionalString(data, 'emergencyContactMobile', 11)
+        && data.archived is bool
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidVehicle(data) {
+      return data.keys().hasAll([
+          'id', 'gatePassNo', 'type', 'plateNumber', 'registrationNo',
+          'capacity', 'routeArea', 'status', 'ownerId', 'driverId',
+          'archived', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'gatePassNo', 'type', 'plateNumber', 'registrationNo', 'registrationExpiry',
+          'fitnessCertNo', 'fitnessExpiry', 'insuranceNo', 'insuranceExpiry',
+          'capacity', 'routeArea', 'status', 'rejectionReason', 'validFrom', 'validUntil',
+          'ownerId', 'driverId', 'photoUrls', 'docUrls', 'checklist', 'notes',
+          'archived', 'createdAt', 'updatedAt', 'approvedBy', 'approvedAt'
+        ])
+        && isValidId(data.id)
+        && data.gatePassNo is string && data.gatePassNo.size() >= 4 && data.gatePassNo.size() <= 40
+        && data.type in ['microbus', 'cng', 'auto', 'van', 'bus', 'other']
+        && data.plateNumber is string && data.plateNumber.size() >= 3 && data.plateNumber.size() <= 60
+        && data.registrationNo is string && data.registrationNo.size() >= 3 && data.registrationNo.size() <= 60
+        && data.capacity is number && data.capacity >= 1 && data.capacity <= 100
+        && data.routeArea is string && data.routeArea.size() >= 2 && data.routeArea.size() <= 120
+        && data.status in ['pending', 'active', 'suspended', 'rejected']
+        && isValidId(data.ownerId)
+        && isValidId(data.driverId)
+        && isOptionalString(data, 'registrationExpiry', 32)
+        && isOptionalString(data, 'fitnessCertNo', 60)
+        && isOptionalString(data, 'fitnessExpiry', 32)
+        && isOptionalString(data, 'insuranceNo', 60)
+        && isOptionalString(data, 'insuranceExpiry', 32)
+        && isOptionalString(data, 'rejectionReason', 300)
+        && isOptionalString(data, 'validFrom', 32)
+        && isOptionalString(data, 'validUntil', 32)
+        && (!('photoUrls' in data) || (data.photoUrls is list && data.photoUrls.size() <= 10 && (data.photoUrls.size() == 0 || data.photoUrls[0] is string)))
+        && (!('docUrls' in data) || data.docUrls is map)
+        && (!('checklist' in data) || data.checklist is map)
+        && isOptionalString(data, 'notes', 1000)
+        && isOptionalString(data, 'approvedBy', 128)
+        && isOptionalString(data, 'approvedAt', 64)
+        && data.archived is bool
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidPublicVehicleCard(data) {
+      return data.keys().hasAll([
+          'vehicleId', 'gatePassNo', 'plateNumber', 'type', 'driverName',
+          'vehicleStatus', 'validityStatus', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'vehicleId', 'gatePassNo', 'plateNumber', 'type', 'driverName',
+          'driverPhotoUrl', 'vehicleStatus', 'validityStatus', 'validUntil', 'updatedAt'
+        ])
+        && isValidId(data.vehicleId)
+        && data.gatePassNo is string && data.gatePassNo.size() >= 4 && data.gatePassNo.size() <= 40
+        && data.plateNumber is string && data.plateNumber.size() >= 3 && data.plateNumber.size() <= 60
+        && data.type in ['microbus', 'cng', 'auto', 'van', 'bus', 'other']
+        && data.driverName is string && data.driverName.size() >= 1 && data.driverName.size() <= 120
+        && isOptionalString(data, 'driverPhotoUrl', 500000)
+        && data.vehicleStatus in ['pending', 'active', 'suspended', 'rejected']
+        && data.validityStatus in ['valid', 'expiring', 'expired']
+        && isOptionalString(data, 'validUntil', 32)
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidStudent(data) {
+      return data.keys().hasAll([
+          'id', 'name', 'studentId', 'class', 'guardianName', 'guardianMobile',
+          'archived', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'name', 'studentId', 'class', 'guardianName', 'guardianMobile',
+          'address', 'vehicleId', 'pickupPoint', 'assignmentHistory',
+          'archived', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && data.studentId is string && data.studentId.size() >= 2 && data.studentId.size() <= 40
+        && data.class is string && data.class.size() >= 1 && data.class.size() <= 60
+        && data.guardianName is string && data.guardianName.size() >= 2 && data.guardianName.size() <= 120
+        && data.guardianMobile is string && data.guardianMobile.matches('^01\\d{9}$')
+        && isOptionalString(data, 'address', 300)
+        && (!('vehicleId' in data) || data.vehicleId == null || isValidId(data.vehicleId))
+        && isOptionalString(data, 'pickupPoint', 160)
+        && (!('assignmentHistory' in data) || (data.assignmentHistory is list && data.assignmentHistory.size() <= 30 && (data.assignmentHistory.size() == 0 || data.assignmentHistory[0] is map)))
+        && data.archived is bool
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidFeedback(data) {
+      return data.keys().hasAll([
+          'id', 'vehicleId', 'authorName', 'authorType', 'category', 'text',
+          'createdAt', 'createdBy', 'resolved'
+        ])
+        && data.keys().hasOnly([
+          'id', 'vehicleId', 'authorName', 'authorType', 'rating', 'category',
+          'text', 'createdAt', 'createdBy', 'resolved', 'resolutionNote',
+          'resolvedAt', 'resolvedBy'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.vehicleId)
+        && data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 120
+        && data.authorType in ['guardian', 'staff', 'teacher']
+        && (!('rating' in data) || (data.rating is number && data.rating >= 1 && data.rating <= 5))
+        && data.category in ['punctuality', 'behavior', 'safety', 'overcrowding', 'cleanliness', 'other']
+        && data.text is string && data.text.size() >= 3 && data.text.size() <= 1000
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && data.resolved is bool
+        && isOptionalString(data, 'resolutionNote', 500)
+        && isOptionalString(data, 'resolvedAt', 64)
+        && isOptionalString(data, 'resolvedBy', 128);
+    }
+
+    function isValidIncident(data) {
+      return data.keys().hasAll(['id', 'vehicleId', 'date', 'type', 'description', 'createdAt', 'createdBy'])
+        && data.keys().hasOnly([
+          'id', 'vehicleId', 'date', 'type', 'description', 'actionTaken',
+          'attachments', 'createdAt', 'createdBy'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.vehicleId)
+        && data.date is string && data.date.size() <= 32
+        && data.type in ['accident', 'complaint', 'violation', 'breakdown']
+        && data.description is string && data.description.size() >= 3 && data.description.size() <= 1200
+        && isOptionalString(data, 'actionTaken', 600)
+        && (!('attachments' in data) || (data.attachments is list && data.attachments.size() <= 10 && (data.attachments.size() == 0 || data.attachments[0] is string)))
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['id', 'vehicleId', 'type', 'message', 'severity', 'read', 'createdAt'])
+        && data.keys().hasOnly(['id', 'vehicleId', 'gatePassNo', 'plateNumber', 'type', 'message', 'severity', 'read', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.vehicleId)
+        && isOptionalString(data, 'gatePassNo', 40)
+        && isOptionalString(data, 'plateNumber', 60)
+        && data.type in ['expiry_30', 'expiry_15', 'expiry_7', 'expiry_1', 'expired', 'auto_suspended', 'overcapacity']
+        && data.message is string && data.message.size() >= 2 && data.message.size() <= 300
+        && data.severity in ['warning', 'critical', 'info']
+        && data.read is bool
+        && data.createdAt is string && data.createdAt.size() <= 64;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['id', 'actorUid', 'action', 'entityType', 'entityId', 'timestamp'])
+        && data.keys().hasOnly(['id', 'actorUid', 'actorName', 'action', 'entityType', 'entityId', 'before', 'after', 'timestamp'])
+        && isValidId(data.id)
+        && data.actorUid == request.auth.uid
+        && isOptionalString(data, 'actorName', 120)
+        && data.action is string && data.action.size() >= 2 && data.action.size() <= 60
+        && data.entityType is string && data.entityType.size() >= 2 && data.entityType.size() <= 40
+        && isValidId(data.entityId)
+        && (!('before' in data) || data.before == null || data.before is map)
+        && (!('after' in data) || data.after == null || data.after is map)
+        && data.timestamp is string && data.timestamp.size() <= 64;
+    }
+
+    function isValidSettings(data) {
+      return data.keys().hasAll(['warningThresholdDays', 'autoSuspendOnExpiry', 'madrasaName', 'updatedAt'])
+        && data.keys().hasOnly([
+          'warningThresholdDays', 'autoSuspendOnExpiry', 'defaultCapacities',
+          'madrasaName', 'madrasaNameEn', 'madrasaAddress', 'madrasaPhone',
+          'academicYear', 'smsNotificationsEnabled', 'updatedAt'
+        ])
+        && data.warningThresholdDays is number && data.warningThresholdDays >= 1 && data.warningThresholdDays <= 180
+        && data.autoSuspendOnExpiry is bool
+        && (!('defaultCapacities' in data) || data.defaultCapacities is map)
+        && data.madrasaName is string && data.madrasaName.size() >= 2 && data.madrasaName.size() <= 160
+        && isOptionalString(data, 'madrasaNameEn', 160)
+        && isOptionalString(data, 'madrasaAddress', 300)
+        && isOptionalString(data, 'madrasaPhone', 30)
+        && isOptionalString(data, 'academicYear', 30)
+        && (!('smsNotificationsEnabled' in data) || data.smsNotificationsEnabled is bool)
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidPublicFeedback(data) {
+      return data.keys().hasAll(['id', 'verificationHash', 'vehicleId', 'authorName', 'category', 'text', 'createdAt'])
+        && data.keys().hasOnly(['id', 'verificationHash', 'vehicleId', 'authorName', 'rating', 'category', 'text', 'createdAt'])
+        && isValidId(data.id)
+        && data.verificationHash is string && data.verificationHash.size() >= 32 && data.verificationHash.size() <= 128 && data.verificationHash.matches('^[a-fA-F0-9]+$')
+        && isValidId(data.vehicleId)
+        && data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 120
+        && (!('rating' in data) || (data.rating is number && data.rating >= 1 && data.rating <= 5))
+        && data.category in ['punctuality', 'behavior', 'safety', 'overcrowding', 'cleanliness', 'other']
+        && data.text is string && data.text.size() >= 5 && data.text.size() <= 1000
+        && data.createdAt is string && data.createdAt.size() <= 64;
+    }
+
+    function isValidPublicApplication(data) {
+      return data.keys().hasAll([
+          'id', 'trackingCode', 'applicantRole', 'driverName', 'driverNid',
+          'driverMobile', 'driverAddress', 'vehicleType', 'plateNumber',
+          'registrationNo', 'capacity', 'routeArea', 'checklist', 'status',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'trackingCode', 'applicantRole', 'driverName', 'driverNid',
+          'driverMobile', 'driverAddress', 'driverPhotoUrl', 'licenseNo',
+          'licenseType', 'licenseExpiry', 'emergencyContactName', 'emergencyContactMobile',
+          'ownerName', 'ownerNid', 'ownerMobile', 'ownerAddress',
+          'vehicleType', 'plateNumber', 'registrationNo', 'registrationExpiry',
+          'fitnessCertNo', 'fitnessExpiry', 'capacity', 'routeArea',
+          'expectedStudentsNote', 'docUrls', 'checklist', 'status',
+          'assignedGatePassNo', 'assignedVehicleId', 'rejectionReason',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.trackingCode is string && data.trackingCode.size() >= 4 && data.trackingCode.size() <= 40
+        && data.applicantRole in ['both', 'driver']
+        && data.driverName is string && data.driverName.size() >= 2 && data.driverName.size() <= 120
+        && data.driverNid is string && data.driverNid.matches('^(\\d{10}|\\d{13}|\\d{17})$')
+        && data.driverMobile is string && data.driverMobile.matches('^01\\d{9}$')
+        && data.driverAddress is string && data.driverAddress.size() >= 2 && data.driverAddress.size() <= 300
+        && isOptionalString(data, 'driverPhotoUrl', 500000)
+        && isOptionalString(data, 'licenseNo', 64)
+        && isOptionalString(data, 'licenseType', 40)
+        && isOptionalString(data, 'licenseExpiry', 32)
+        && isOptionalString(data, 'emergencyContactName', 120)
+        && isOptionalString(data, 'emergencyContactMobile', 11)
+        && isOptionalString(data, 'ownerName', 120)
+        && isOptionalString(data, 'ownerNid', 17)
+        && isOptionalString(data, 'ownerMobile', 11)
+        && isOptionalString(data, 'ownerAddress', 300)
+        && data.vehicleType in ['microbus', 'cng', 'auto', 'van', 'bus', 'other']
+        && data.plateNumber is string && data.plateNumber.size() >= 3 && data.plateNumber.size() <= 60
+        && data.registrationNo is string && data.registrationNo.size() >= 3 && data.registrationNo.size() <= 60
+        && isOptionalString(data, 'registrationExpiry', 32)
+        && isOptionalString(data, 'fitnessCertNo', 60)
+        && isOptionalString(data, 'fitnessExpiry', 32)
+        && data.capacity is number && data.capacity >= 1 && data.capacity <= 100
+        && data.routeArea is string && data.routeArea.size() >= 2 && data.routeArea.size() <= 120
+        && isOptionalString(data, 'expectedStudentsNote', 600)
+        && (!('docUrls' in data) || data.docUrls is map)
+        && data.checklist is map
+        && data.status in ['pending', 'approved', 'rejected']
+        && isOptionalString(data, 'assignedGatePassNo', 40)
+        && isOptionalString(data, 'assignedVehicleId', 128)
+        && isOptionalString(data, 'rejectionReason', 300)
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidPublicAppStatus(data) {
+      return data.keys().hasAll(['status', 'trackingCode', 'updatedAt'])
+        && data.keys().hasOnly(['status', 'trackingCode', 'gatePassNo', 'rejectionReason', 'updatedAt'])
+        && data.status in ['pending', 'approved', 'rejected']
+        && data.trackingCode is string && data.trackingCode.size() >= 4 && data.trackingCode.size() <= 40
+        && isOptionalString(data, 'gatePassNo', 40)
+        && isOptionalString(data, 'rejectionReason', 300)
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    // --- Collection Rules ---
+
+    // Connectivity probe
+    match /test/connection {
+      allow get: if isSignedIn();
+    }
+
+    // Users & Roles (PII isolated to owner or Admin)
+    match /users/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isSignedIn() && isValidId(uid) && isValidUserAccount(incoming()) && incoming().uid == uid && (
+        isAdmin() ||
+        (request.auth.uid == uid && incoming().role == 'viewer' && incoming().disabled == false)
+      );
+      allow update: if isAdmin() && isValidId(uid) && isValidUserAccount(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if false;
+    }
+
+    // Owners & Drivers
+    match /people/{personId} {
+      allow get: if isPortalUser() && isValidId(personId);
+      allow list: if isPortalUser();
+      allow create: if isStaffOrAdmin() && isValidId(personId) && isValidPerson(incoming()) && incoming().id == personId;
+      allow update: if isStaffOrAdmin() && isValidId(personId) && isValidPerson(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && (isAdmin() || incoming().diff(existing()).affectedKeys().hasOnly([
+          'role', 'fullName', 'nid', 'mobile', 'altMobile', 'address',
+          'photoUrl', 'licenseNo', 'licenseType', 'licenseExpiry',
+          'emergencyContactName', 'emergencyContactMobile', 'archived', 'updatedAt'
+        ]));
+      allow delete: if isAdmin() && isValidId(personId);
+    }
+
+    // Vehicles
+    match /vehicles/{vehicleId} {
+      allow get: if isPortalUser() && isValidId(vehicleId);
+      allow list: if isPortalUser();
+      allow create: if isStaffOrAdmin() && isValidId(vehicleId) && isValidVehicle(incoming())
+        && incoming().id == vehicleId
+        && exists(/databases/$(database)/documents/people/$(incoming().ownerId))
+        && exists(/databases/$(database)/documents/people/$(incoming().driverId))
+        && (isAdmin() || incoming().status == 'pending');
+      allow update: if isStaffOrAdmin() && isValidId(vehicleId) && isValidVehicle(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && (
+          isAdmin() ||
+          (
+            existing().status != 'rejected'
+            && incoming().status == existing().status
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'type', 'plateNumber', 'registrationNo', 'registrationExpiry',
+              'fitnessCertNo', 'fitnessExpiry', 'insuranceNo', 'insuranceExpiry',
+              'capacity', 'routeArea', 'ownerId', 'driverId', 'photoUrls',
+              'docUrls', 'checklist', 'notes', 'archived', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(vehicleId);
+    }
+
+    // Public QR Verification Card (zero PII, get-only by exact ID)
+    match /publicVehicleCards/{vehicleId} {
+      allow get: if isValidId(vehicleId);
+      allow list: if false;
+      allow create, update: if isStaffOrAdmin() && isValidId(vehicleId) && isValidPublicVehicleCard(incoming())
+        && incoming().vehicleId == vehicleId;
+      allow delete: if isAdmin() && isValidId(vehicleId);
+    }
+
+    // Students
+    match /students/{studentId} {
+      allow get: if isPortalUser() && isValidId(studentId);
+      allow list: if isPortalUser();
+      allow create: if isStaffOrAdmin() && isValidId(studentId) && isValidStudent(incoming()) && incoming().id == studentId;
+      allow update: if isStaffOrAdmin() && isValidId(studentId) && isValidStudent(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && (isAdmin() || incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'studentId', 'class', 'guardianName', 'guardianMobile',
+          'address', 'vehicleId', 'pickupPoint', 'assignmentHistory', 'archived', 'updatedAt'
+        ]));
+      allow delete: if isAdmin() && isValidId(studentId);
+    }
+
+    // Feedback
+    match /feedback/{feedbackId} {
+      allow get: if isPortalUser() && isValidId(feedbackId);
+      allow list: if isPortalUser();
+      allow create: if isStaffOrAdmin() && isValidId(feedbackId) && isValidFeedback(incoming())
+        && incoming().id == feedbackId
+        && incoming().createdBy == request.auth.uid
+        && exists(/databases/$(database)/documents/vehicles/$(incoming().vehicleId));
+      allow update: if isStaffOrAdmin() && isValidId(feedbackId) && isValidFeedback(incoming())
+        && incoming().id == existing().id
+        && incoming().vehicleId == existing().vehicleId
+        && incoming().createdAt == existing().createdAt
+        && incoming().createdBy == existing().createdBy
+        && (isAdmin() || incoming().diff(existing()).affectedKeys().hasOnly([
+          'resolved', 'resolutionNote', 'resolvedAt', 'resolvedBy'
+        ]));
+      allow delete: if isAdmin() && isValidId(feedbackId);
+    }
+
+    // Incidents
+    match /incidents/{incidentId} {
+      allow get: if isPortalUser() && isValidId(incidentId);
+      allow list: if isPortalUser();
+      allow create: if isStaffOrAdmin() && isValidId(incidentId) && isValidIncident(incoming())
+        && incoming().id == incidentId
+        && incoming().createdBy == request.auth.uid
+        && exists(/databases/$(database)/documents/vehicles/$(incoming().vehicleId));
+      allow update: if isStaffOrAdmin() && isValidId(incidentId) && isValidIncident(incoming())
+        && incoming().id == existing().id
+        && incoming().vehicleId == existing().vehicleId
+        && incoming().createdAt == existing().createdAt
+        && incoming().createdBy == existing().createdBy
+        && (isAdmin() || incoming().diff(existing()).affectedKeys().hasOnly(['actionTaken', 'attachments', 'description']));
+      allow delete: if isAdmin() && isValidId(incidentId);
+    }
+
+    // Notifications
+    match /notifications/{notificationId} {
+      allow get: if isPortalUser() && isValidId(notificationId);
+      allow list: if isPortalUser();
+      allow create: if isStaffOrAdmin() && isValidId(notificationId) && isValidNotification(incoming())
+        && incoming().id == notificationId;
+      allow update: if isStaffOrAdmin() && isValidId(notificationId) && isValidNotification(incoming())
+        && incoming().id == existing().id
+        && incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+      allow delete: if isAdmin() && isValidId(notificationId);
+    }
+
+    // Immutable Audit Log
+    match /auditLog/{logId} {
+      allow get: if isAdmin() && isValidId(logId);
+      allow list: if isAdmin();
+      allow create: if isStaffOrAdmin() && isValidId(logId) && isValidAuditLog(incoming()) && incoming().id == logId;
+      allow update, delete: if false;
+    }
+
+    // Settings
+    match /settings/{docId} {
+      allow get: if isPortalUser() && isValidId(docId);
+      allow list: if false;
+      allow create, update: if isAdmin() && isValidId(docId) && isValidSettings(incoming());
+      allow delete: if false;
+    }
+
+    // Hashed guardian verification keys (get-only by exact SHA-256 hash, zero PII)
+    match /guardianVerifications/{lookupKey} {
+      allow get: if isValidId(lookupKey);
+      allow list: if false;
+      allow create, update: if isStaffOrAdmin() && isValidId(lookupKey)
+        && incoming().keys().hasAll(['valid', 'updatedAt'])
+        && incoming().keys().hasOnly(['valid', 'vehicleId', 'updatedAt'])
+        && incoming().valid is bool;
+      allow delete: if isAdmin() && isValidId(lookupKey);
+    }
+
+    // Public guardian feedback submissions
+    match /publicFeedbackSubmissions/{submissionId} {
+      allow get, list: if isStaffOrAdmin();
+      allow create: if isValidId(submissionId) && isValidPublicFeedback(incoming())
+        && incoming().id == submissionId
+        && exists(/databases/$(database)/documents/guardianVerifications/$(incoming().verificationHash));
+      allow update: if false;
+      allow delete: if isStaffOrAdmin() && isValidId(submissionId);
+    }
+
+    // Public Online Gate Pass Applications (write-only by public, readable only by portal staff/admin)
+    match /publicApplications/{appId} {
+      allow get, list: if isPortalUser();
+      allow create: if isValidId(appId) && isValidPublicApplication(incoming())
+        && incoming().id == appId
+        && incoming().status == 'pending';
+      allow update: if isStaffOrAdmin() && isValidId(appId) && isValidPublicApplication(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && (isAdmin() || incoming().status == existing().status);
+      allow delete: if isAdmin() && isValidId(appId);
+    }
+
+    // Hashed public application status tracker (get-only by exact SHA-256 hash, zero PII)
+    match /publicApplicationStatus/{lookupKey} {
+      allow get: if isValidId(lookupKey);
+      allow list: if false;
+      allow create: if isValidId(lookupKey) && isValidPublicAppStatus(incoming())
+        && incoming().status == 'pending';
+      allow update: if isStaffOrAdmin() && isValidId(lookupKey) && isValidPublicAppStatus(incoming());
+      allow delete: if isAdmin() && isValidId(lookupKey);
+    }
+  }
+}

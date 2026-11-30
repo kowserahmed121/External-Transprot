@@ -1,0 +1,6 @@
+{
+  "name": "Madrasa Transport Portal",
+  "description": "বহিরাগত পরিবহন, গেট পাস, ডকুমেন্ট মেয়াদ ও শিক্ষার্থী যাতায়াত ব্যবস্থাপনা পোর্টাল — মাদরাসাতুস সুন্নাহ",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
